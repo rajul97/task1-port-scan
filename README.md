@@ -1,64 +1,71 @@
-# Task 1: Local Network Port Scanning using Nmap
+# Local Network Reconnaissance with Nmap
+
+**Discovering live hosts and exposed TCP services on a /24 network with a SYN scan, then turning the results into a short risk assessment.**
+
+![Kali](https://img.shields.io/badge/Kali_Linux-VM-557C94?style=flat-square&logo=kalilinux&logoColor=white)
+![Nmap](https://img.shields.io/badge/Nmap-SYN_scan-0E83CD?style=flat-square)
+![MITRE](https://img.shields.io/badge/MITRE-T1046-E20000?style=flat-square)
+
+---
 
 ## Objective
-The objective of this task was to conduct a basic reconnaissance of the local network in order to identify active hosts and detect any open TCP ports on those devices. This exercise is essential in understanding how network services can be exposed and potentially exploited if not properly secured. The task also aims to build hands-on familiarity with one of the most widely used network scanning tools, Nmap.
+
+Map which devices on the local network are reachable and which TCP services they expose, the first step of any vulnerability assessment ([MITRE T1046, Network Service Discovery](https://attack.mitre.org/techniques/T1046/)).
 
 ## Environment
-- **Operating System**: Kali Linux (Virtual Machine)
-- **Network Interface**: eth0
-- **Local IP Address**: 192.168.12.128
-- **Network Range Scanned**: 192.168.12.0/24
 
-## Tools Used
-- **Nmap**: Used for performing a TCP SYN scan to discover live hosts and open ports.
-- *(Optional)* **Wireshark**: Not used in this task but can be leveraged to monitor traffic during scans.
+| | |
+|---|---|
+| Scanner | Kali Linux VM, interface `eth0` |
+| Scanner IP | 192.168.12.128 |
+| Scope | 192.168.12.0/24 |
+| Tool | Nmap (TCP SYN scan) |
 
-## Methodology
+## Method
 
-### Step 1: Identify Local IP and Network Range
-The following command was used to find the local IP and subnet range:
+**1. Find the local address and subnet**
+
 ```bash
 ip a
-The result indicated that the local IP address was 192.168.12.128, and the subnet was /24, leading to a network scan range of 192.168.12.0/24.
+# inet 192.168.12.128/24 → scope = 192.168.12.0/24
+```
 
-Step 2: Run a TCP SYN Scan
-A TCP SYN scan was performed on the full subnet using Nmap:
+**2. Run a TCP SYN ("half-open") scan across the subnet**
 
-bash
-Copy code
-nmap -sS 192.168.12.0/24
-This type of scan sends SYN packets to initiate a connection and identifies open ports based on responses received.
+```bash
+sudo nmap -sS 192.168.12.0/24
+```
 
+A SYN scan sends a SYN, reads the reply (SYN/ACK = open, RST = closed, nothing = filtered) and never completes the handshake, so it is fast and less likely to be logged by the application.
 
-Step 3: Save the Output
-To retain a copy of the scan results, the output was redirected to a text file using:
+**3. Save the results**
 
-bash
-Copy code
-nmap -sS 192.168.12.0/24 -oN scan-results.txt
+```bash
+sudo nmap -sS 192.168.12.0/24 -oN scan-results.txt
+```
 
-Scan Results
+## Results
 
-| IP Address     | Open Ports        | Service | Notes                                               |
-| -------------- | ----------------- | ------- | --------------------------------------------------- |
-| 192.168.12.1   | 80/tcp            | HTTP    | Indicates a web interface, likely for router/device |
-| 192.168.12.2   | 53/tcp (filtered) | DNS     | Port is filtered; may be DNS with firewall enabled  |
-| 192.168.12.254 | None              | -       | All ports are filtered; no services identified      |
-| 192.168.12.128 | None              | -       | Local machine; all scanned ports are closed         |
+| Host | Open ports | Service | Assessment |
+|---|---|---|---|
+| 192.168.12.1 | 80/tcp | HTTP | Web interface, probably the router's admin page. Should be HTTPS-only and not reachable from untrusted segments |
+| 192.168.12.2 | 53/tcp (filtered) | DNS | Firewall in front of DNS; expected behaviour |
+| 192.168.12.254 | none (all filtered) | — | Host present but fully firewalled |
+| 192.168.12.128 | none (all closed) | — | Scanner itself; exposes no services, a good baseline |
 
-Analysis
-192.168.12.1 is hosting a web service on port 80, potentially a management interface which could be a target if not secured.
+## Risk and recommendations
 
-192.168.12.2 shows a filtered DNS port, suggesting either firewall protection or traffic control mechanisms in place.
+1. **Router admin on plain HTTP (192.168.12.1)** is the main finding: credentials would travel unencrypted. Enforce HTTPS, change default credentials, restrict admin access to a management VLAN.
+2. Disable any service that is not needed; every open port is attack surface.
+3. Keep default-deny firewall rules, as already seen on .2 and .254.
+4. Re-scan regularly and compare results (`ndiff`) to catch new services.
 
-The scan also confirms that the local system is not exposing any TCP services, which is a good baseline from a security standpoint.
+## Next steps
 
-Conclusion
-This task successfully demonstrated how to perform a TCP SYN scan on a local network using Nmap. The scan provided visibility into active systems and the services they are exposing. From a security perspective, identifying such services is a critical first step in risk assessment and vulnerability management. Ensuring that only necessary services are running, and that firewall rules are properly configured, is essential in protecting any networked environment from external and internal threats.
+- Version detection (`-sV`) and default scripts (`-sC`) on the open port
+- Capture the scan in Wireshark to see SYN, SYN/ACK and RST packets on the wire
+- Detect this same scan with a SIEM: see my [Home SOC Lab](https://github.com/rajul97/home-soc-lab)
 
-Recommendations
-Disable or secure unnecessary services discovered during port scans.
+---
 
-Implement firewall rules to filter or block unused ports.
-
-Regularly audit and monitor network activity using tools like Nmap and Wireshark.
+**[Rajul Gupta](https://github.com/rajul97)** · Cyber Security Internship task, August 2025
